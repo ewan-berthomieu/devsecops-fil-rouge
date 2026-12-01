@@ -1,0 +1,16 @@
+.git
+.gitignore
+.gitleaksignore
+.github
+.env
+tests
+infra
+k8s
+README.md
+*.db
+__pycache__
+*.pyc
+.pytest_cache
+.venv
+gitleaks.json
+sbom.cdx.json
