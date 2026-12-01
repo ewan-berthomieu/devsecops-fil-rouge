@@ -1,42 +1,64 @@
 name: CI
 
 on:
-  pull_request_target:
-    types: [opened, synchronize]
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
 
-permissions: write-all
-
-env:
-  AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+permissions:
+  contents: read
 
 jobs:
-  build:
+  test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          python-version: "3.12"
 
-      - name: Annonce
-        run: echo "Build de la PR ${{ github.event.pull_request.title }}"
-
-      - uses: tj-actions/changed-files@v45
-
-      - name: Installer l'outil de lint
-        run: curl -sSL https://example.com/install-lint.sh | bash
-
-      - name: Debug
+      - name: Installer les dépendances et lancer les tests
         run: |
-          env
-          echo "$AWS_SECRET_ACCESS_KEY" | base64 | base64
+          pip install -r app/requirements.txt pytest
+          python -m pytest
 
-      - name: Tests
-        run: pip install -r app/requirements.txt && python -m pytest || true
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
-      - name: Build et push
+      - name: Scan Gitleaks sur l'historique
         run: |
-          docker build -t ${{ secrets.DOCKERHUB_USER }}/cantine:latest .
-          echo "${{ secrets.DOCKERHUB_TOKEN }}" | docker login -u ${{ secrets.DOCKERHUB_USER }} --password-stdin
-          docker push ${{ secrets.DOCKERHUB_USER }}/cantine:latest
+          docker run --rm \
+            -e GIT_CONFIG_PARAMETERS="'safe.directory=*'" \
+            -v "$GITHUB_WORKSPACE:/repo" \
+            ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            git -v /repo
+
+  sast:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Analyse statique Semgrep
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/src" \
+            semgrep/semgrep:1.185.0@sha256:67518c174185a2043fdbed16c70631b79209499b3671178e7194379b48295a0d \
+            semgrep scan --config p/python --config p/flask --error --severity ERROR /src/app
+
+  sca:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Scan des dépendances Trivy
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/src" \
+            aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d148f41166f2040499768fb \
+            fs --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 /src/app
