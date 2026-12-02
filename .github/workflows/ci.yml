@@ -63,8 +63,35 @@ jobs:
             aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb \
             fs --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 /src/app
 
+  iac:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Scan Checkov (Terraform et Kubernetes)
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/src" \
+            bridgecrew/checkov:3.4.5@sha256:122602cf32cc72286155d39f1f234b7b594818f7b8d7fdf490701620e521368b \
+            -d /src/infra --compact --quiet
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/src" \
+            bridgecrew/checkov:3.4.5@sha256:122602cf32cc72286155d39f1f234b7b594818f7b8d7fdf490701620e521368b \
+            -d /src/k8s --compact --quiet
+
+      - name: Scan Trivy config (Terraform et Kubernetes)
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/src" \
+            aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb \
+            config --ignorefile /src/.trivyignore --severity CRITICAL,HIGH --exit-code 1 /src/infra
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/src" \
+            aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb \
+            config --ignorefile /src/.trivyignore --severity CRITICAL,HIGH --exit-code 1 /src/k8s
+
   image:
-    needs: [test, secrets, sast, sca]
+    needs: [test, secrets, sast, sca, iac]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:

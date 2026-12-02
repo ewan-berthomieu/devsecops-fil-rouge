@@ -1,0 +1,4 @@
+# Egress HTTPS 443 requis vers les services AWS (SSM, Secrets Manager, S3) sans IP fixe
+AWS-0104 exp:2027-06-01
+# Chiffrement S3 AES256 suffisant sans cle KMS dediee (CMK) en projet ecole
+AWS-0132 exp:2027-06-01
